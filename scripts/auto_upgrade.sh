@@ -40,6 +40,42 @@ WAIT_HOURS="${WAIT_HOURS:-12}"
 AUTO_UPGRADE="${AUTO_UPGRADE:-false}"
 TOOLKIT_DIR="${TOOLKIT_DIR:-$HOME/canton-validator-toolkit}"
 
+# A patched start.sh carries extra `-f <file>` compose overrides. If one of them
+# is unreadable by the user running this script, `start_new` fails — and so does
+# rollback(), which calls the same start_new and dies for the identical reason.
+# The node then stays down with no safety net. That is exactly what happened on
+# 2026-09-21 16:17 UTC: a custom compose override was root-owned 0600, the
+# upgrade stopped v0.7.5, both the 0.8.0 start and the 0.7.5 rollback failed on
+# "permission denied", and MainNet was down 26 minutes. Verify before stopping
+# anything — for the target version AND the rollback target.
+preflight_extra_compose() {
+    local version="$1"
+    local start_sh="$CANTON_DIR/$version/splice-node/docker-compose/validator/start.sh"
+    local rc=0 f
+
+    if [ ! -f "$start_sh" ]; then
+        error "preflight: start.sh not found for v${version}: $start_sh"
+        return 1
+    fi
+
+    # Only absolute, already-literal paths: Splice's own start.sh lists
+    # conditional overrides as "${script_dir}/compose-*.yaml", which are
+    # unexpanded here and are Splice's business, not ours. Checking those
+    # would abort every upgrade (measured 2026-09-21: 8 false positives).
+    while IFS= read -r f; do
+        [ -n "$f" ] || continue
+        if [ ! -r "$f" ]; then
+            error "preflight: v${version} references an unreadable compose override: $f"
+            ls -la "$f" 2>&1 | sed 's/^/      /' || true
+            rc=1
+        fi
+    done < <(grep -oE '"-f"[[:space:]]+"[^"]+"' "$start_sh" 2>/dev/null \
+             | sed -E 's/.*"-f"[[:space:]]+"([^"]+)".*/\1/' \
+             | grep -E '^/' | grep -v '\$')
+
+    return $rc
+}
+
 build_start_args() {
     local args="-s $SV_URL -c $SCAN_URL -p $PARTY_HINT -m $MIGRATION_ID"
     local onboarding_secret="${ONBOARDING_SECRET:-}"
@@ -498,6 +534,15 @@ main() {
 
     # Pre-pull images while old node is still up
     prepull_images "$NETWORK_VERSION"
+
+    # Preflight: stop nothing until every compose override both versions
+    # reference is readable by this user. Failing here costs an alert; failing
+    # after stop_old costs an outage the rollback cannot undo.
+    if ! preflight_extra_compose "$NETWORK_VERSION" || ! preflight_extra_compose "$OUR_VERSION"; then
+        error "Preflight failed — node left running on v${OUR_VERSION}, nothing was stopped"
+        send_telegram "❌ <b>${NODE_NAME}</b>%0A%0AUpgrade ABORTED before stopping the node — a compose override is not readable.%0ANode still running v${OUR_VERSION}.%0AHost: $(hostname)"
+        exit 1
+    fi
 
     # Stop old
     stop_old "$OUR_VERSION"
