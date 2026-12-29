@@ -122,7 +122,7 @@ send_telegram() {
 # Get validator container name dynamically
 # ============================================================
 get_validator_container() {
-    docker ps --format '{{.Names}}' | grep -E 'validator-1$' | grep -v postgres | head -1
+    docker ps --format '{{.Names}}' | grep -E 'validator-1$' | grep -v '^flop-' | grep -v postgres | head -1
 }
 
 # ============================================================

@@ -126,7 +126,7 @@ check_containers() {
 
     # Detect container names dynamically (works for mainnet/testnet/devnet prefixes)
     local validator_c participant_c nginx_c
-    validator_c=$(docker ps -a --format '{{.Names}}' | grep -E 'validator-1$' | grep -v postgres | head -1)
+    validator_c=$(docker ps -a --format '{{.Names}}' | grep -E 'validator-1$' | grep -v '^flop-' | grep -v postgres | head -1)
     participant_c=$(docker ps -a --format '{{.Names}}' | grep -E 'participant-1$' | head -1)
     nginx_c=$(docker ps -a --format '{{.Names}}' | grep -E 'nginx-1$' | head -1)
 

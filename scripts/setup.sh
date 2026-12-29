@@ -355,7 +355,7 @@ check_sv_whitelist() {
 
 get_validator_container() {
     docker ps -a --format '{{.Names}}' 2>/dev/null \
-        | grep -E 'validator-1$' | grep -v postgres | head -1 || true
+        | grep -E 'validator-1$' | grep -v '^flop-' | grep -v postgres | head -1 || true
 }
 
 get_our_version() {
@@ -373,7 +373,7 @@ detect_existing_validator() {
     # Running container
     local container
     container=$(docker ps --format '{{.Names}}' 2>/dev/null \
-        | grep -E 'validator-1$' | grep -v postgres | head -1 || true)
+        | grep -E 'validator-1$' | grep -v '^flop-' | grep -v postgres | head -1 || true)
     [ -n "$container" ] && return 0
 
     # Bundle directory exists
@@ -400,7 +400,7 @@ import_existing_config() {
 
     # Version from running container image (splice/canton images only, not nginx/postgres)
     detected_version=$(docker ps --format '{{.Names}} {{.Image}}' 2>/dev/null \
-        | grep -E 'validator-1' | grep -v 'nginx\|postgres' \
+        | grep -E 'validator-1' | grep -v '^flop-' | grep -v 'nginx\|postgres' \
         | grep -oP ':\K[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)
 
     # Try to find .env in bundle — search deeper to catch ~/.canton/devnet/0.5.13/... structure
@@ -427,7 +427,7 @@ import_existing_config() {
     # 2. From running container names (e.g. splice-testnet-validator-1)
     if [ -z "$_net_hint" ]; then
         local _cnames
-        _cnames=$(docker ps --format '{{.Names}}' 2>/dev/null || true)
+        _cnames=$(docker ps --format '{{.Names}}' 2>/dev/null | grep -v '^flop-' || true)
         if echo "$_cnames" | grep -qi 'testnet'; then
             _net_hint="testnet"
         elif echo "$_cnames" | grep -qi 'devnet\|dev'; then
@@ -1261,7 +1261,7 @@ mode_status() {
     echo -e "  ${BOLD}Containers:${NC}"
     local has_unhealthy=false
     local _vc _pc _nc
-    _vc=$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -E 'validator-1$'   | grep -v postgres | head -1 || true)
+    _vc=$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -E 'validator-1$'   | grep -v '^flop-' | grep -v postgres | head -1 || true)
     _pc=$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -E 'participant-1$'  | head -1 || true)
     _nc=$(docker ps -a --format '{{.Names}}' 2>/dev/null | grep -E 'nginx-1$'        | head -1 || true)
     for c in ${_vc:-splice-validator-validator-1} ${_pc:-splice-validator-participant-1} ${_nc:-splice-validator-nginx-1}; do
